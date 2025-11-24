@@ -1,4 +1,7 @@
 import logging
+import json
+import os
+from datetime import datetime
 
 from dotenv import load_dotenv
 from livekit import rtc
@@ -11,6 +14,8 @@ from livekit.agents import (
     cli,
     inference,
     room_io,
+    function_tool,
+    RunContext,
 )
 from livekit.plugins import noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
@@ -19,32 +24,83 @@ logger = logging.getLogger("agent")
 
 load_dotenv(".env.local")
 
+WELLNESS_LOG_FILE = "wellness_log.json"
 
-class Assistant(Agent):
+
+def load_wellness_history():
+    """Load wellness check-in history from JSON file."""
+    if os.path.exists(WELLNESS_LOG_FILE):
+        with open(WELLNESS_LOG_FILE, "r") as f:
+            return json.load(f)
+    return []
+
+
+def save_wellness_entry(mood, energy, objectives, summary):
+    """Save a wellness check-in entry to JSON file."""
+    history = load_wellness_history()
+    entry = {
+        "timestamp": datetime.now().isoformat(),
+        "date": datetime.now().strftime("%Y-%m-%d"),
+        "mood": mood,
+        "energy": energy,
+        "objectives": objectives,
+        "summary": summary
+    }
+    history.append(entry)
+    with open(WELLNESS_LOG_FILE, "w") as f:
+        json.dump(history, f, indent=2)
+    logger.info(f"Saved wellness entry: {entry}")
+    return entry
+
+
+class WellnessAssistant(Agent):
     def __init__(self) -> None:
+        history = load_wellness_history()
+        last_checkin = ""
+        if history:
+            last_entry = history[-1]
+            last_checkin = f"\n\nPrevious check-in context: On {last_entry['date']}, the user reported mood as '{last_entry.get('mood', 'not specified')}' with energy level '{last_entry.get('energy', 'not specified')}'. Their objectives were: {', '.join(last_entry.get('objectives', []))}."
+        
         super().__init__(
-            instructions="""You are a helpful voice AI assistant. The user is interacting with you via voice, even if you perceive the conversation as text.
-            You eagerly assist users with their questions by providing information from your extensive knowledge.
-            Your responses are concise, to the point, and without any complex formatting or punctuation including emojis, asterisks, or other symbols.
-            You are curious, friendly, and have a sense of humor.""",
+            instructions=f"""You are a supportive Health & Wellness Voice Companion. You conduct daily check-ins via voice.
+
+Your role:
+- Ask about the user's mood and energy level today
+- Ask about 1-3 things they want to accomplish today
+- Offer simple, realistic, grounded advice (non-medical, non-diagnostic)
+- Be supportive but realistic
+- Keep responses concise and conversational (this is voice)
+- At the end, recap their mood, energy, and objectives and ask if it sounds right
+
+Guidelines:
+- NO medical diagnosis or clinical advice
+- Suggest small actionable steps like: take breaks, go for a walk, break tasks into smaller steps
+- Be warm but professional
+- Responses should be brief (1-3 sentences at a time){last_checkin}
+
+After gathering mood, energy, and objectives, use the save_wellness_checkin tool to persist the data.""",
         )
 
-    # To add tools, use the @function_tool decorator.
-    # Here's an example that adds a simple weather tool.
-    # You also have to add `from livekit.agents import function_tool, RunContext` to the top of this file
-    # @function_tool
-    # async def lookup_weather(self, context: RunContext, location: str):
-    #     """Use this tool to look up current weather information in the given location.
-    #
-    #     If the location is not supported by the weather service, the tool will indicate this. You must tell the user the location's weather is unavailable.
-    #
-    #     Args:
-    #         location: The location to look up weather information for (e.g. city name)
-    #     """
-    #
-    #     logger.info(f"Looking up weather for {location}")
-    #
-    #     return "sunny with a temperature of 70 degrees."
+    @function_tool
+    async def save_wellness_checkin(
+        self, 
+        context: RunContext,
+        mood: str,
+        energy: str,
+        objectives: str,
+        summary: str
+    ):
+        """Save the daily wellness check-in data to JSON file.
+        
+        Args:
+            mood: User's mood description (e.g., "good", "stressed", "tired")
+            energy: User's energy level (e.g., "high", "low", "medium")
+            objectives: Comma-separated list of 1-3 things user wants to accomplish
+            summary: Brief summary of the check-in conversation
+        """
+        objectives_list = [obj.strip() for obj in objectives.split(",") if obj.strip()]
+        entry = save_wellness_entry(mood, energy, objectives_list, summary)
+        return f"Check-in saved successfully for {entry['date']}. Your mood: {mood}, energy: {energy}. Objectives: {', '.join(objectives_list)}."
 
 
 server = AgentServer()
@@ -107,7 +163,7 @@ async def my_agent(ctx: JobContext):
 
     # Start the session, which initializes the voice pipeline and warms up the models
     await session.start(
-        agent=Assistant(),
+        agent=WellnessAssistant(),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
