@@ -1,0 +1,26 @@
+[
+  {
+    "id": "variables",
+    "title": "Variables",
+    "summary": "Variables are containers that store data values in programming. Think of them as labeled boxes where you can put information and retrieve it later. They let you reuse values throughout your code, making programs more flexible and easier to maintain. For example, you might store a user's name in a variable called 'username' and use it multiple times in your program without typing it repeatedly.",
+    "sample_question": "What is a variable and why is it useful in programming?"
+  },
+  {
+    "id": "loops",
+    "title": "Loops",
+    "summary": "Loops are programming structures that repeat a block of code multiple times. There are two main types: 'for' loops iterate a specific number of times or over a collection of items, while 'while' loops continue repeating as long as a condition is true. Loops save you from writing the same code over and over, making programs more efficient and concise.",
+    "sample_question": "Explain the difference between a for loop and a while loop, and give an example of when you'd use each."
+  },
+  {
+    "id": "functions",
+    "title": "Functions",
+    "summary": "Functions are reusable blocks of code that perform a specific task. They take inputs called parameters, process them, and optionally return a result. Functions help organize code into logical pieces, reduce repetition, and make programs easier to test and maintain. You define a function once and can call it many times throughout your program.",
+    "sample_question": "What is a function and what are the benefits of using functions in your code?"
+  },
+  {
+    "id": "conditionals",
+    "title": "Conditionals",
+    "summary": "Conditionals are statements that let your program make decisions based on whether conditions are true or false. The most common conditional is the 'if' statement, which executes code only when a condition is met. You can extend this with 'else' for alternative actions and 'elif' for multiple conditions. Conditionals give programs the ability to respond differently to different situations.",
+    "sample_question": "How do conditional statements work and why are they important for creating dynamic programs?"
+  }
+]
