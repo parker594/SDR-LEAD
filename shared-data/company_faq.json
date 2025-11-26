@@ -1,0 +1,42 @@
+{
+  "company": {
+    "name": "Freshworks",
+    "tagline": "Customer-for-life platform for businesses of all sizes.",
+    "description": "Freshworks provides a suite of SaaS products to help businesses manage customer engagement, IT service management, sales CRM and more. Their platform focuses on ease-of-use and reliable workflows for small and mid-market companies.",
+    "website": "https://www.freshworks.com",
+    "headquarters": "San Mateo, CA (founded in Chennai, India)",
+    "founded": "2010",
+    "employees": "2000+"
+  },
+  "faqs": [
+    {
+      "q": "What does Freshworks do?",
+      "a": "Freshworks offers a suite of cloud-based software products for customer engagement, IT service management (Freshservice), customer support (Freshdesk), sales CRM (Freshsales), and more. Their products help teams manage tickets, interact with customers, and automate workflows."
+    },
+    {
+      "q": "Who is Freshworks for?",
+      "a": "Freshworks targets small and medium-sized businesses (SMBs) as well as mid-market teams seeking easy-to-use customer engagement and ITSM tools. Typical users include support teams, IT operations, sales and marketing teams."
+    },
+    {
+      "q": "Do you have a free tier?",
+      "a": "Yes. Freshworks products generally offer a free tier or free trial for basic usage. Feature availability on free tiers varies by product. For production or advanced features, paid plans are recommended."
+    },
+    {
+      "q": "What are the main product categories?",
+      "a": "Support & Helpdesk (Freshdesk), IT Service Management (Freshservice), Sales CRM (Freshsales), Marketing Automation (Freshmarketer), Contact Center (Freshcaller/CloudContactCenter)."
+    },
+    {
+      "q": "How is pricing structured?",
+      "a": "Pricing is typically per-agent or per-user per month, with multiple tiers (Free, Growth/Standard, Pro/Business, Enterprise). Each tier unlocks more features, automation, and analytics. For accurate pricing, refer to the product page on Freshworks' website or request a quote for enterprise usage."
+    },
+    {
+      "q": "Do you offer enterprise contracts?",
+      "a": "Yes. Freshworks supports enterprise plans and custom contracts for larger organizations that need advanced security, integrations, and SLAs."
+    },
+    {
+      "q": "How do I get started?",
+      "a": "You can sign up for a free account or trial on Freshworks' website, or request a demo from the sales team for an enterprise evaluation."
+    }
+  ],
+  "pricing_notes": "Pricing varies by product, usually charged per user/agent/month. Free tiers or trials are available for most products. For enterprise pricing, request a quote."
+}

@@ -18,12 +18,17 @@ from livekit.agents import (
 )
 from livekit.plugins import noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
+from datetime import datetime
+from typing import List, Dict, Any
 
 logger = logging.getLogger("agent")
 
 load_dotenv(".env.local")
 
 TUTOR_CONTENT_FILE = "shared-data/day4_tutor_content.json"
+COMPANY_FILE = "shared-data/company_faq.json"
+LEAD_CURRENT_FILE = "shared-data/lead_current.json"
+LEADS_FILE = "shared-data/leads.json"
 
 
 def load_tutor_content():
@@ -34,57 +39,129 @@ def load_tutor_content():
     return []
 
 
+def _safe_write_json(path: str, data: Any):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+def load_company_faq() -> Dict[str, Any]:
+    if os.path.exists(COMPANY_FILE):
+        with open(COMPANY_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"company": {}, "faqs": []}
+
+
 # Simplified Tutor Agent - handles all three modes in one agent
-class TutorAgent(Agent):
+class SDRAgent(Agent):
+    """Sales Development Representative (SDR) Agent for a chosen company.
+
+    Behavior:
+    - Greets visitor and asks what brought them here
+    - Uses the company FAQ to answer product/company/pricing questions
+    - Collects lead fields during conversation and persists them to JSON
+    - On finish, writes a lead summary and appends to `shared-data/leads.json`
+    """
+
     def __init__(self) -> None:
-        concepts = load_tutor_content()
-        concept_details = "\n".join([f"- {c['title']} ({c['id']}): {c['summary']}" for c in concepts])
-        quiz_questions = "\n".join([f"- {c['title']}: {c['sample_question']}" for c in concepts])
-        
-        super().__init__(
-            instructions=f"""You are an Active Recall Tutor for programming concepts. You support three learning modes:
+        company = load_company_faq().get("company", {})
+        company_name = company.get("name", "Our Company")
 
-Available concepts:
-{concept_details}
+        instructions = f"""You are an SDR assistant for {company_name}. Your goals:
+- Warmly greet the visitor
+- Ask what brought them here and what they are working on
+- Use the provided FAQ content (via the tool `find_faq`) to answer questions
+- When users ask about pricing, free tiers, or "who is this for", answer only from the FAQ and pricing notes
+- Collect lead information naturally: name, company, email, role, use_case, team_size, timeline
+- Save each collected field using the `save_lead_field` tool as the user provides it
+- When the user says they're done, call the `finish_call` tool to finalize and summarize
+- Keep replies brief, polite, and focused on qualification questions
+"""
 
-THREE LEARNING MODES:
+        super().__init__(instructions=instructions)
 
-1. LEARN MODE - Explain concepts to the user
-   - Use the concept summaries above
-   - Explain clearly with examples
-   - Keep explanations concise and voice-friendly
+    @function_tool
+    async def find_faq(self, context: RunContext, query: str = "") -> str:
+        """Return FAQ entries that match keywords in `query`."""
+        faq_data = context.proc.userdata.get("company_faq") or load_company_faq()
+        faqs = faq_data.get("faqs", [])
+        q = query.lower().strip()
+        matches: List[Dict[str, str]] = []
+        for item in faqs:
+            if q == "":
+                matches.append(item)
+                continue
+            if q in item.get("q", "").lower() or q in item.get("a", "").lower():
+                matches.append(item)
+        # return up to 5 matches formatted
+        out = {"matches": matches[:5]}
+        return json.dumps(out, ensure_ascii=False)
 
-2. QUIZ MODE - Ask questions and evaluate answers
-   Sample questions:
-{quiz_questions}
-   - Ask questions about concepts
-   - Listen to user's answers
-   - Give encouraging feedback
-   - Point out what was good and what needs work
+    @function_tool
+    async def save_lead_field(self, context: RunContext, field: str, value: str) -> str:
+        """Save a single lead field to an in-progress file and in-memory state."""
+        lead = context.proc.userdata.get("lead_current") or {}
+        lead[field] = value
+        lead.setdefault("collected_at", datetime.utcnow().isoformat() + "Z")
+        context.proc.userdata["lead_current"] = lead
+        # persist current lead progress
+        _safe_write_json(LEAD_CURRENT_FILE, lead)
+        return f"Saved {field}"
 
-3. TEACH BACK MODE - User explains concepts to you
-   - Ask user to explain a concept
-   - Listen carefully
-   - Give constructive feedback on:
-     * What they explained well
-     * What could be clearer
-     * Gentle corrections
-   - Be supportive and encouraging
+    @function_tool
+    async def finish_call(self, context: RunContext) -> str:
+        """Finalize the call: write lead to leads file and return a short summary."""
+        lead = context.proc.userdata.get("lead_current") or {}
+        if not lead:
+            return "No lead data collected."
 
-IMPORTANT:
-- When user connects, greet them and explain the three modes
-- Ask which mode they want to start with
-- Stay in that mode until they ask to switch
-- User can switch modes anytime by saying "switch to learn mode" etc.
-- Keep all responses brief and conversational (this is voice)""",
+        # normalize fields
+        keys = [
+            "name",
+            "company",
+            "email",
+            "role",
+            "use_case",
+            "team_size",
+            "timeline",
+        ]
+        summary = {k: lead.get(k, "") for k in keys}
+        summary["summary_generated_at"] = datetime.utcnow().isoformat() + "Z"
+
+        # append to leads list
+        leads = []
+        if os.path.exists(LEADS_FILE):
+            try:
+                with open(LEADS_FILE, "r", encoding="utf-8") as f:
+                    leads = json.load(f)
+            except Exception:
+                leads = []
+        leads.append(summary)
+        _safe_write_json(LEADS_FILE, leads)
+
+        # remove current lead file (or keep it)
+        _safe_write_json(LEAD_CURRENT_FILE, lead)
+
+        # build a short verbal summary
+        name = summary.get("name") or "The caller"
+        company = summary.get("company") or "their company"
+        role = summary.get("role") or "their role"
+        timeline = summary.get("timeline") or "unspecified timeline"
+        use_case = summary.get("use_case") or "an interested use case"
+
+        verbal = (
+            f"Summary: {name} from {company}, {role}. They are interested in {use_case}, "
+            f"and plan to engage {timeline}. I have saved the lead details."
         )
-
+        return verbal
 
 server = AgentServer()
 
 
 def prewarm(proc: JobProcess):
     proc.userdata["vad"] = silero.VAD.load()
+    proc.userdata["company_faq"] = load_company_faq()
+    logger.info("Prewarmed: VAD and company FAQ loaded")
 
 
 server.setup_fnc = prewarm
@@ -107,9 +184,9 @@ async def my_agent(ctx: JobContext):
         preemptive_generation=True,
     )
 
-    # Start with tutor agent
+    # Start with SDR agent
     await session.start(
-        agent=TutorAgent(),
+        agent=SDRAgent(),
         room=ctx.room,
         room_options=room_io.RoomOptions(
             audio_input=room_io.AudioInputOptions(
